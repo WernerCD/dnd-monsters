@@ -232,7 +232,7 @@
       '<p><b>Challenge</b> ' + esc(m.crText) + ' (' + num(m.xp) + ' XP; PB +' + m.pb + ')</p>' +
       (m.env && m.env.length ? '<p><b>Environment</b> ' + esc(m.env.map(cap).join(', ')) + '</p>' : '') +
       '<p class="dsb-book"><b>Stat block:</b> ' + esc(bookRef(m)) + (also.length ? ' (also ' + esc(also.join(', ')) + ')' : '') + '</p>' +
-      '<p class="dsb-src">Not in the System Reference Document, so only its facts are shown here: read the stat block in your own book. Facts from Kobold+ Fight Club (MIT) and this toolbox\'s notes.</p></div>';
+      '<p class="dsb-src">Not in the System Reference Document, so only its facts are shown here: read the stat block in your own book. Facts from Kobold+ Fight Club (Copyright 2021 Ian Toltz and Joe Barzilai, MIT licence) and this toolbox\'s notes.</p></div>';
   }
   var dlgEd = null, closeDetail = null;
   function openDetail(id, ed) {

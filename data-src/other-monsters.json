@@ -4,7 +4,7 @@
  "superset_commit": "e849395f",
  "generated": "2026-12-04",
  "license": "facts-only",
- "credit": "Facts (name, CR, size, type, alignment, AC, HP, book and page) from Kobold+ Fight Club (fantasycalendar/kobold-plus-fight-club, MIT) and Chris's own notes, merged in dnd-superset. No stat-block text: use your own book.",
+ "credit": "Facts (name, CR, size, type, alignment, AC, HP, book and page) from Kobold+ Fight Club (fantasycalendar/kobold-plus-fight-club, MIT licence, Copyright 2021 Ian Toltz and Joe Barzilai) and Chris's own notes, merged in dnd-superset. No stat-block text: use your own book.",
  "books": {
   "BAM": "Boo's Astral Menagerie",
   "BGG": "Bigby Presents: Glory of the Giants",
