@@ -30,6 +30,8 @@
     crMin: params.get('crmin'), crMax: params.get('crmax'),
     type: list('t'), size: list('sz'), align: list('al'), def: list('def'), move: list('mv'), leg: list('lg'),
     favOnly: params.get('fav') === '1',
+    ob: params.has('ob') ? params.get('ob') === '1' : store.get('mon.ob', false) === true,
+    book: list('bk'),
     sort: params.get('sort') || store.get('mon.sort', 'name'),
     open: params.get('m') || ''
   };
@@ -45,13 +47,15 @@
   function defOK(m, d) { var p = d.split(':'); return (m[p[0]] || []).indexOf(p[1]) >= 0; }
   function moveOK(m, k) { return k === 'hover' ? !!m.hover : !!m.speed[k]; }
   function legOK(m, k) { return k === 'lair' ? !!m.lair : !!m.isLegendary; }
+  function bookOf(m) { return m.other ? m.book : 'SRD'; }
   var FACETS = {
     type: function (m, sel) { return !sel.length || sel.indexOf(m.type) >= 0; },
     size: function (m, sel) { return !sel.length || inter(m.sizes || [], sel); },
     align: function (m, sel) { return !sel.length || inter(m.alignTags || [], sel); },
     def: function (m, sel) { return sel.every(function (d) { return defOK(m, d); }); },
     move: function (m, sel) { return sel.every(function (k) { return moveOK(m, k); }); },
-    leg: function (m, sel) { return sel.every(function (k) { return legOK(m, k); }); }
+    leg: function (m, sel) { return sel.every(function (k) { return legOK(m, k); }); },
+    book: function (m, sel) { return !sel.length || sel.indexOf(bookOf(m)) >= 0; }
   };
   function baseOK(m) {
     var q = state.q.trim().toLowerCase();
@@ -61,7 +65,7 @@
     return m.cr >= lo && m.cr <= hi;
   }
   function passes(m, skip) {
-    for (var f in FACETS) if (f !== skip && !FACETS[f](m, state[f])) return false;
+    for (var f in FACETS) if (f !== skip && !(f === 'book' && !state.ob) && !FACETS[f](m, state[f])) return false;
     return true;
   }
   function crNum(v, d) { if (v == null || v === '') return d; if (/\//.test(v)) { var p = v.split('/'); return p[0] / p[1]; } var n = +v; return isNaN(n) ? d : n; }
@@ -77,13 +81,18 @@
     opt('t', state.type.join(',')); opt('sz', state.size.join(',')); opt('al', state.align.join(','));
     opt('def', state.def.join(',')); opt('mv', state.move.join(',')); opt('lg', state.leg.join(','));
     opt('fav', state.favOnly ? '1' : '');
+    opt('ob', state.ob ? '1' : '');
+    opt('bk', state.ob ? state.book.join(',') : '');
     opt('sort', state.sort === 'name' ? '' : state.sort);
     opt('m', state.open);
     if (u.href !== location.href) history.replaceState(null, '', u);
   }
 
   /* ---------- list ---------- */
-  function mons() { return DATA ? DATA.editions[state.ed] : []; }
+  function mons() { return DATA ? (state.ob ? DATA.editions[state.ed].concat((DATA.others || {})[state.ed] || []) : DATA.editions[state.ed]) : []; }
+  function bookName(code) { return code === 'SRD' ? 'SRD ' + (state.ed === '2014' ? '5.1' : '5.2') : ((DATA && DATA.books && DATA.books[code]) || code); }
+  function bookRef(m) { return bookName(m.book) + (m.page ? ' p.' + m.page : ''); }
+  function dash(v) { return v == null ? '\u2014' : v; }
   function speedText(m) {
     return ['walk', 'burrow', 'climb', 'fly', 'swim'].filter(function (k) { return m.speed[k] || (k === 'walk' && !m.speed.fly && !m.speed.swim); }).map(function (k) {
       return (k === 'walk' ? '' : k + ' ') + (m.speed[k] || 0) + ' ft.' + (k === 'fly' && m.hover ? ' (hover)' : '');
@@ -107,8 +116,9 @@
       '<button type="button" class="add" data-add="' + m.id + '" aria-label="Add ' + esc(m.name) + ' to the encounter" title="Add to encounter">+</button>' +
       '<div class="card-top"><h3><button type="button" class="card-open" data-open="' + m.id + '" aria-label="' + esc(m.name) + ': stat block">' + esc(m.name) + '</button></h3><span class="cr">CR ' + m.crText + '</span></div>' +
       '<div class="meta">' + esc(typeLine(m)) + '</div>' +
-      '<div class="nums"><div><span>AC</span><b>' + m.ac + '</b></div><div><span>HP</span><b>' + m.hp + '</b></div><div><span>XP</span><b>' + num(m.xp) + '</b></div></div>' +
-      '<div class="moves">' + movesHTML(m) + (m.isLegendary ? '<span class="tag leg">Legendary</span>' : '') + (m.lair ? '<span class="tag lair">Lair</span>' : '') + '</div>' +
+      '<div class="nums"><div><span>AC</span><b>' + dash(m.ac) + '</b></div><div><span>HP</span><b>' + dash(m.hp) + '</b></div><div><span>XP</span><b>' + num(m.xp) + '</b></div></div>' +
+      '<div class="moves">' + movesHTML(m) + (m.isLegendary ? '<span class="tag leg">Legendary</span>' : '') + (m.lair ? '<span class="tag lair">Lair</span>' : '') +
+      (m.other ? '<span class="tag book" title="Not in the SRD: facts only">' + esc(bookRef(m)) + '</span>' : '') + '</div>' +
       '</article>';
   }
   function sortRows(rows) {
@@ -158,6 +168,13 @@
     pickRows('def', defs, base);
     pickRows('move', MOVES.map(function (m) { return { key: m[0], label: m[1] }; }), base);
     pickRows('leg', LEGS.map(function (l) { return { key: l[0], label: l[1] }; }), base);
+    $('#bookPick').hidden = !state.ob;
+    if (state.ob) {
+      var bks = {};
+      base.forEach(function (m) { bks[bookOf(m)] = 1; });
+      pickRows('book', Object.keys(bks).sort(function (a, b) { return a === 'SRD' ? -1 : b === 'SRD' ? 1 : bookName(a).localeCompare(bookName(b)); })
+        .map(function (k) { return { key: k, label: bookName(k) }; }), base);
+    }
   }
 
   function focusKey() {
@@ -193,7 +210,7 @@
     var lo = crNum(state.crMin, -1), hi = crNum(state.crMax, 99);
     var steps = CRS.filter(function (c) { return c >= lo && c <= hi; });
     var vals = steps.map(function (c) { return rows.filter(function (m) { return m.cr === c; }).length; });
-    $('#crNote').textContent = rows.length + ' creature' + (rows.length === 1 ? '' : 's') + ' in the ' + state.ed + ' SRD' +
+    $('#crNote').textContent = rows.length + ' creature' + (rows.length === 1 ? '' : 's') + ' in the ' + state.ed + ' SRD' + (state.ob ? ' and other books' : '') +
       (rows.length !== mons().length ? ' matching your filters' : '') + (rows.length ? ', CR ' + crText(rows.reduce(function (a, m) { return Math.min(a, m.cr); }, 99)) + ' to ' + crText(rows.reduce(function (a, m) { return Math.max(a, m.cr); }, 0)) : '') + '.';
     var opts = { labels: steps.map(crText), values: vals, name: 'Creatures', xLabel: 'Challenge rating', yLabel: 'Creatures', title: 'Creatures at each challenge rating' };
     if (crPlot) crPlot.update(opts); else crPlot = DndPlot.bars($('#crChart'), opts);
@@ -206,6 +223,17 @@
     if (m.type) tl = tl.replace(ty, '<button type="button" class="sb-tfilter" data-tfilter="' + ty + '" title="Show every ' + ty + ' in the list">' + ty + '</button>');
     return '<p class="dsb-type sb-type">' + tl + '</p>' + DndStatblock.html(m, { ed: ed, source: srdCredit(ed) });
   }
+  /* other-book creatures: facts only (CR, AC, HP, book and page), never stat-block text */
+  function factsBlock(m, head) {
+    var also = (m.also || []).map(function (a) { return bookName(a.book) + (a.page ? ' p.' + a.page : ''); });
+    return '<div class="dsb dsb-facts">' + (head ? '<div class="dsb-head"><h3 class="dsb-name">' + esc(m.name) + '</h3><p class="dsb-type">' + esc(typeLine(m)) + '</p></div>' : '') +
+      '<p><b>Armor Class</b> ' + dash(m.ac) + (m.init != null ? ' &nbsp; <b>Initiative</b> ' + (m.init >= 0 ? '+' : '') + m.init : '') + '</p>' +
+      '<p><b>Hit Points</b> ' + dash(m.hp) + '</p>' +
+      '<p><b>Challenge</b> ' + esc(m.crText) + ' (' + num(m.xp) + ' XP; PB +' + m.pb + ')</p>' +
+      (m.env && m.env.length ? '<p><b>Environment</b> ' + esc(m.env.map(cap).join(', ')) + '</p>' : '') +
+      '<p class="dsb-book"><b>Stat block:</b> ' + esc(bookRef(m)) + (also.length ? ' (also ' + esc(also.join(', ')) + ')' : '') + '</p>' +
+      '<p class="dsb-src">Not in the System Reference Document, so only its facts are shown here: read the stat block in your own book. Facts from Kobold+ Fight Club (MIT) and this toolbox\'s notes.</p></div>';
+  }
   var dlgEd = null, closeDetail = null;
   function openDetail(id, ed) {
     var cur = BY_ID[state.ed][id] ? state.ed : (BY_ID['2024'][id] ? '2024' : '2014');
@@ -217,10 +245,14 @@
     var other = ed === '2014' ? '2024' : '2014', hasOther = !!BY_ID[other][id];
     var on = !!favs[id];
     var h = '<div class="sb-head"><h2 id="dTitle">' + esc(m.name) + '</h2></div>';
+    if (m.other) {
+      h += '<p class="dsb-type sb-type">' + esc(typeLine(m)) + ' &middot; ' + esc(m.crText ? 'CR ' + m.crText : '') + ' &middot; ' + ed + ' rules</p>' + factsBlock(m, false);
+    } else {
     h += '<div class="ed-tabs" role="tablist" aria-label="Rules edition">' + ['2014', '2024'].filter(function (x) { return BY_ID[x][id]; }).map(function (x) {
       return '<button type="button" role="tab" data-ed-tab="' + x + '" aria-selected="' + (x === ed) + '">' + x + ' rules (SRD ' + (x === '2014' ? '5.1' : '5.2') + ')</button>';
     }).join('') + (hasOther ? '' : '<span class="small muted">Only in the ' + ed + ' SRD.</span>') + '</div>';
     h += sbBody(m, ed);
+    }
     h += '<div class="mn-actions"><button type="button" class="btn" data-fav="' + id + '" aria-pressed="' + on + '">' + (on ? '&#9733; Starred' : '&#9734; Star') + '</button>' +
       '<button type="button" class="btn" data-add="' + id + '">+ Add to encounter</button>' +
       '<button type="button" class="btn" id="copyMon">Copy link to this creature</button></div>';
@@ -236,6 +268,7 @@
     if ($('#search').value !== state.q) $('#search').value = state.q;
     $('#sort').value = state.sort;
     $('#favOnly').checked = state.favOnly;
+    $('#otherBooks').checked = state.ob;
     var lo = $('#crMin'), hi = $('#crMax');
     if (lo.options.length !== CRS.length) {
       var opts = CRS.map(function (c) { return '<option value="' + crText(c) + '">' + crText(c) + '</option>'; }).join('');
@@ -285,7 +318,7 @@
     if (t.id === 'closeDlg') return closeDetail();
     if (t.id === 'copyMon') return copyText(location.href, t, 'Copy link to this creature');
     if (t.id === 'copyLink') return copyText(location.href, t, 'Copy link');
-    if (t.id === 'resetBtn') return update({ q: '', crMin: null, crMax: null, type: [], size: [], align: [], def: [], move: [], leg: [], favOnly: false, sort: 'name' });
+    if (t.id === 'resetBtn') return update({ q: '', crMin: null, crMax: null, type: [], size: [], align: [], def: [], move: [], leg: [], book: [], favOnly: false, sort: 'name' });
   });
   document.addEventListener('change', function (ev) {
     var t = ev.target;
@@ -296,6 +329,7 @@
     }
     if (t.id === 'sort') return update({ sort: t.value });
     if (t.id === 'favOnly') return update({ favOnly: t.checked });
+    if (t.id === 'otherBooks') { store.set('mon.ob', t.checked); return update({ ob: t.checked, book: t.checked ? state.book : [] }); }
     if (t.id === 'crMin' || t.id === 'crMax') {
       var lo = crNum($('#crMin').value, 0), hi = crNum($('#crMax').value, 30);
       if (lo > hi) { if (t.id === 'crMin') $('#crMax').value = $('#crMin').value; else $('#crMin').value = $('#crMax').value; }
@@ -353,11 +387,12 @@
 
   fetch('data/monsters.json?v=dev').then(function (r) { return r.json(); }).then(function (d) {
     DATA = d;
-    ['2014', '2024'].forEach(function (ed) { BY_ID[ed] = {}; d.editions[ed].forEach(function (m) { BY_ID[ed][m.id] = m; }); });
+    d.others = d.others || { '2014': [], '2024': [] };
+    ['2014', '2024'].forEach(function (ed) { BY_ID[ed] = {}; d.editions[ed].concat(d.others[ed]).forEach(function (m) { BY_ID[ed][m.id] = m; }); });
     var seen = {};
-    d.editions['2014'].concat(d.editions['2024']).forEach(function (m) { seen[m.cr] = 1; });
+    d.editions['2014'].concat(d.editions['2024'], d.others['2014'], d.others['2024']).forEach(function (m) { seen[m.cr] = 1; });
     CRS = Object.keys(seen).map(Number).sort(function (a, b) { return a - b; });
-    $('#generated').textContent = 'Data built ' + d.generated + ' · ' + d.editions['2014'].length + ' creatures in the 2014 SRD, ' + d.editions['2024'].length + ' in the 2024 SRD.';
+    $('#generated').textContent = 'Data built ' + d.generated + ' · ' + d.editions['2014'].length + ' creatures in the 2014 SRD, ' + d.editions['2024'].length + ' in the 2024 SRD; ' + (d.others['2014'].length + d.others['2024'].length) + ' more from other books (facts only).';
     render();
     if (state.open) {
       if (BY_ID[state.ed][state.open] || BY_ID[state.ed === '2014' ? '2024' : '2014'][state.open]) openDetail(state.open);
@@ -375,7 +410,7 @@
     get: function (id, ed) { return DATA ? BY_ID[ed || state.ed][id] || null : null; },
     any: function (id) { return DATA ? BY_ID[state.ed][id] || BY_ID[state.ed === '2014' ? '2024' : '2014'][id] || null : null; },
     xpByCr: function () { return DATA ? DATA.xpByCr : {}; },
-    statblock: function (m, ed, head) { return DndStatblock.html(m, { ed: ed, head: !!head, source: srdCredit(ed) }); },
+    statblock: function (m, ed, head) { return m.other ? factsBlock(m, head) : DndStatblock.html(m, { ed: ed, head: !!head, source: srdCredit(ed) }); },
     open: function (id) { openDetail(id); }
   };
 })();
